@@ -276,9 +276,15 @@ lemma Disc.norm_sq_sub_sq (z w : ℂ) : ‖z ^ 2 - w ^ 2‖ ≤ ‖z - w‖ * (�
   simpa only [approx_def, val_small] using a
 
 /-- Wrte a `z.normSq.a` bound in terms of `z.val` -/
-lemma Disc.a_normSq_le_iff (z : Disc s r e) (th : ℕ) :
+lemma Disc.a_normSq_le_iff_normSq_le (z : Disc s r e) (th : ℕ) :
     z.normSq.a ≤ th ↔ ‖z.val‖ ^ 2 ≤ th / 2 ^ (2 * s) := by
   rw [← z.val_normSq, NormSq.val, div_le_div_iff_of_pos_right (by positivity), Nat.cast_le]
+
+/-- Wrte a `z.normSq.a` bound in terms of `z.val` -/
+lemma Disc.a_normSq_le_iff_norm_le (z : Disc s r e) (th : ℕ) :
+    z.normSq.a ≤ th ↔ ‖z.val‖ ≤ √th / 2 ^ s := by
+  rw [z.a_normSq_le_iff_normSq_le, ← sq_le_sq₀ (norm_nonneg _) (by bound), div_pow,
+    Real.sq_sqrt (by bound), ← pow_mul, mul_comm _ s]
 
 /-- `cast` doesn't change `val` -/
 @[simp] lemma Disc.val_cast (z : Disc s r0 e0) (rr : r0 = r1) (ee : e0 = e1) :

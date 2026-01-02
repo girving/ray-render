@@ -55,8 +55,9 @@ def Bound.e2 (b : Bound s t) : Dyadic :=
 /-- Bounds at the next iteration -/
 def Bound.step (p : ℕ) (r : Dyadic) (r0 : 0 ≤ r) (b : Bound s t) : Bound s t :=
   -- The threshold check keeps radius small
-  let r := ((b.th : Dyadic) >>> (2 * s) + r + Dyadic.ceil_sqrt2_inv p >>> s).roundUp p
-  let e := (2 * b.r * b.e + b.e ^ 2 + 0 + Dyadic.ceil_sqrt2_inv p >>> s).roundUp p
+  let th := (b.th : Dyadic).sqrtUp p >>> s
+  let r := (th ^ 2 + r + Dyadic.ceil_sqrt2_inv p >>> s).roundUp p
+  let e := (2 * th * b.e + b.e ^ 2 + 0 + Dyadic.ceil_sqrt2_inv p >>> s).roundUp p
   { r := r
     e := e
     r0 := Dyadic.roundUp_nonneg (add_nonneg (add_nonneg (by bound) r0) (by bound))
@@ -111,7 +112,7 @@ noncomputable def Bounds.r' (b : Bounds s t r e n) : ℕ → ℝ
 /-- Exact radius, needed for `Disc` types -/
 noncomputable def Bounds.e' (b : Bounds s t r e n) : ℕ → ℝ
   | 0 => e
-  | k + 1 => 2 * b.r' k * b.e' k + b.e' k ^ 2 + 0 + (√2)⁻¹ / 2 ^ s
+  | k + 1 => 2 * (√(b k).th / 2 ^ s) * b.e' k + b.e' k ^ 2 + 0 + (√2)⁻¹ / 2 ^ s
 
 /-- The squared error bound is the same as the square error bound -/
 noncomputable def Bounds.e2' (b : Bounds s t r e n) (k : ℕ) : ℝ :=
@@ -129,14 +130,16 @@ noncomputable def Bounds.e2' (b : Bounds s t r e n) (k : ℕ) : ℝ :=
   induction' k with k h
   · simp [Bounds.apply_eq, r', Bound.start]
   · simp only [r', apply_eq, Function.iterate_succ_apply', Bound.step, add_zero]
-    exact Dyadic.le_roundUp_of_le (by simp; bound)
+    refine Dyadic.le_roundUp_of_le ?_
+    simp [div_pow, ← pow_mul, mul_comm s, ← Dyadic.toReal_def]
+    bound
 
 @[bound] lemma Bounds.le_e_nat (b : Bounds s t r e n) (k : ℕ) : b.e' k ≤ (b k).e := by
   induction' k with k h
   · simp [Bounds.apply_eq, e', Bound.start]
   · have le_r := b.le_r_nat k
     simp only [e', apply_eq, Function.iterate_succ_apply', Bound.step, add_zero] at le_r ⊢
-    exact Dyadic.le_roundUp_of_le (by simp; bound)
+    exact Dyadic.le_roundUp_of_le (by simp [← Dyadic.toReal_def]; bound)
 
 @[bound] lemma Bounds.le_r (b : Bounds s t r e n) (k : ℕ) (kn : k < n) : b.r' k ≤ b[k].r := by
   simp only [b_eq_apply_nat]; bound
@@ -165,11 +168,14 @@ def Bounds.iterate' (b : Bounds s t r e n) (c : Disc (2 * s) r 0) (k : ℕ)
     have kn : k = n := by omega
     .limit (z.cast (by rw [kn]) (by rw [kn]))
   | i + 1, _ =>
-    let p := z.sqr_and_normSq
-    if h : b[k].th < p.2.a then .escape k (by omega) z p.1 p.2 rfl rfl else
-    have le : ‖p.1.val‖ ≤ b[k].th / 2 ^ (2 * s) := by simpa [p, z.a_normSq_le_iff] using h
-    let w := (p.1.small le + c).lower s (by omega)
-    b.iterate' c (k + 1) (w.cast (by simp only [b_eq_apply_nat, r']) rfl) i (by omega)
+    let zn := z.normSq
+    if h : b[k].th < zn.a then .escape k (by omega) z z.sqr zn rfl rfl else
+    have le : ‖z.val‖ ≤ √b[k].th / 2 ^ s := by simpa [zn, z.a_normSq_le_iff_norm_le] using h
+    let w := ((z.small le).sqr + c).lower s (by omega)
+    have re : (√↑b[k].th / 2 ^ s) ^ 2 + ↑r + (√2)⁻¹ / 2 ^ s = b.r' (k + 1) := by
+      simp only [b_eq_apply_nat, r', div_pow, ← pow_mul, mul_comm s,
+        Real.sq_sqrt (Nat.cast_nonneg _)]
+    b.iterate' c (k + 1) (w.cast re (by simp [Bounds.e'])) i (by omega)
 
 /-- Iterate until we escape a given radius, as measured by `t = thresholds ...` -/
 def Bounds.iterate (b : Bounds s t r e n) (c : Disc (2 * s) r 0) (z : Disc s r e) : b.Iter :=

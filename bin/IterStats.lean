@@ -1,4 +1,3 @@
-import Batteries.Data.Rat.Float
 import Render.DiscIter
 import Render.Args
 
@@ -20,5 +19,8 @@ def main (args : List String) : IO Unit := do
   | [] => pure ()
   let b := bounds p s t r e t0 r0 e0 n
   let f : Dyadic → String := fun x ↦ reprStr (x.toDecimal.prec 5 true)
+  let g : ℚ → String := fun x ↦ reprStr ((Interval.ofRat x).decimalBall.c.prec 5 true)
   for k in Array.finRange n do
-    IO.println s!"iter {k}: r {f b[k].r} e {f b[k].e}"
+    let e0 := b[k.val - 1].e.toRat
+    let e1 := b[k].e
+    IO.println s!"iter {k}: r {f b[k].r} e {f e1}, e ratio {g (e1.toRat / e0)}"

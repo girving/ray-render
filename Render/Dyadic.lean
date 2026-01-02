@@ -1,6 +1,6 @@
 import Interval.Approx.Dyadic
 import Interval.Misc.Decimal
-import Mathlib.Data.Nat.Size
+import Mathlib.Data.Int.Bitwise
 import Mathlib.Data.Real.Sqrt
 
 /-!
@@ -36,6 +36,9 @@ lemma Dyadic.toReal_def (x : Dyadic) : x.toReal = x.toRat := rfl
 @[bound] lemma Dyadic.toReal_nonneg {x : Dyadic} (x0 : 0 ≤ x) : 0 ≤ (x : ℝ) := by
   simpa [toReal_def]
 
+@[simp] lemma Dyadic.toReal_zero : ((0 : Dyadic) : ℝ) = 0 := by simp [toReal_def]
+@[simp] lemma Dyadic.toReal_one : ((1 : Dyadic) : ℝ) = 1 := by simp [toReal_def]
+
 @[simp] lemma Dyadic.toReal_neg (x : Dyadic) : ((-x : Dyadic) : ℝ) = -x := by
   simp only [toReal, toRat_neg, Rat.cast_neg]
 
@@ -61,44 +64,8 @@ lemma Dyadic.toReal_def (x : Dyadic) : x.toReal = x.toRat := rfl
     ((x >>> k : Dyadic) : ℝ) = x / 2 ^ k := by
   simp only [toReal, toRat_shiftRightNat, Rat.cast_div, Rat.cast_pow, Rat.cast_ofNat]
 
-/-- Dyadic upper bound on `√2` -/
-def Dyadic.ceil_sqrt2 (p : ℕ) : Dyadic := .ofIntWithPrec (Nat.sqrt (1 <<< (2 * p + 1) - 1) + 1) p
-
-/-- Dyadic upper bound on `(√2)⁻¹` -/
-def Dyadic.ceil_sqrt2_inv (p : ℕ) : Dyadic := ceil_sqrt2 p >>> 1
-
-@[bound] lemma Dyadic.le_toRat_ceil_sqrt2 {p : ℕ} : √2 ≤ (Dyadic.ceil_sqrt2 p).toRat := by
-  simp only [ceil_sqrt2, Nat.shiftLeft_eq_mul_pow, _root_.one_mul,
-    toRat_ofIntWithPrec_eq_mul_two_pow, Int.cast_add, Int.cast_natCast, Int.cast_one, zpow_neg,
-    zpow_natCast, Rat.cast_mul, Rat.cast_add, Rat.cast_natCast, Rat.cast_one, Rat.cast_inv,
-    Rat.cast_pow, Rat.cast_ofNat]
-  rw [Real.sqrt_le_iff]
-  refine ⟨by bound, ?_⟩
-  rw [mul_pow, inv_pow, ← div_eq_mul_inv, le_div_iff₀ (by positivity), ← pow_mul, ← pow_succ',
-    Nat.mul_comm p]
-  norm_cast
-  generalize ha : 2 ^ (2 * p + 1) = a
-  simp only [pow_two, Nat.add_mul, Nat.mul_add, Nat.one_mul, Nat.mul_one]
-  have b := Nat.sqrt_le_add (a - 1)
-  omega
-
-@[bound] lemma Dyadic.le_toRat_ceil_sqrt2_inv {p : ℕ} :
-    (√2)⁻¹ ≤ (Dyadic.ceil_sqrt2_inv p).toRat := by
-  have e : (√2)⁻¹ = √2 / 2 := by grind
-  simp only [ceil_sqrt2_inv, toRat_shiftRightNat, pow_one, Rat.cast_div, Rat.cast_ofNat, e]
-  bound
-
-@[bound] lemma Dyadic.le_ceil_sqrt2 {p : ℕ} : √2 ≤ Dyadic.ceil_sqrt2 p := le_toRat_ceil_sqrt2
-@[bound] lemma Dyadic.le_ceil_sqrt2_inv {p : ℕ} : (√2)⁻¹ ≤ Dyadic.ceil_sqrt2_inv p :=
-  le_toRat_ceil_sqrt2_inv
-
-@[bound] lemma Dyadic.ceil_sqrt2_nonneg {p : ℕ} : 0 ≤ Dyadic.ceil_sqrt2 p := by
-  rw [← Dyadic.toRat_le_toRat_iff, ← Rat.cast_le (K := ℝ)]
-  exact le_trans (by simp) Dyadic.le_ceil_sqrt2
-
-@[bound] lemma Dyadic.ceil_sqrt2_inv_nonneg {p : ℕ} : 0 ≤ Dyadic.ceil_sqrt2_inv p := by
-  rw [← Dyadic.toRat_le_toRat_iff, ← Rat.cast_le (K := ℝ)]
-  exact le_trans (by simp) Dyadic.le_ceil_sqrt2_inv
+@[simp] lemma Dyadic.toReal_le (x y : Dyadic) : (x : ℝ) ≤ y ↔ x ≤ y := by simp [toReal_def]
+@[bound] public alias ⟨_, Bound.dyadic_toReal_le⟩ := Dyadic.toReal_le
 
 instance Dyadic.instLinearOrder : LinearOrder Dyadic where
   le_refl x := Dyadic.le_refl x
@@ -115,6 +82,112 @@ instance Dyadic.instIsOrderedRing : IsOrderedRing Dyadic where
   zero_le_one := by grind
   mul_le_mul_of_nonneg_left a a0 b c bc := by rw [← Dyadic.toRat_le_toRat_iff]; simp; bound
   mul_le_mul_of_nonneg_right a a0 b c bc := by rw [← Dyadic.toRat_le_toRat_iff]; simp; bound
+
+/-- Dyadic upper bound on sqrt -/
+def Dyadic.sqrtUp (x : Dyadic) (p : ℕ) : Dyadic := match x with
+  | .zero => 0
+  | .ofOdd n s _ =>
+    if n ≤ 0 then 0 else
+    let n := n.toNat
+    let e' := 2 * p - n.log2
+    let e := e' + if Odd (s + e') then 1 else 0
+    let n := n <<< e
+    let s := s + e
+    .ofIntWithPrec (Nat.sqrt (n - 1) + 1) (s >>> (1 : ℕ))
+
+/-- Ceiling sqrt for `ℕ` -/
+@[bound] lemma Nat.le_sq_succ_sqrt_pred (n : ℕ) : n ≤ ((n - 1).sqrt + 1) ^ 2 := by
+  simp only [pow_two, mul_add, add_mul, one_mul, mul_one]
+  have h := Nat.sqrt_le_add (n - 1)
+  omega
+
+@[bound] lemma Dyadic.sqrtUp_nonneg (x : Dyadic) (p : ℕ) : 0 ≤ x.sqrtUp p := by
+  match x with
+  | zero => simp [sqrtUp]
+  | ofOdd n s _ =>
+    simp only [sqrtUp, Nat.cast_add, Nat.cast_ite, Nat.cast_one, CharP.cast_eq_zero, ge_iff_le]
+    split_ifs <;> bound
+
+/-- Our square root rounds up -/
+@[bound] lemma Dyadic.le_sqrtUp (x : Dyadic) (p : ℕ) : √(x : ℝ) ≤ x.sqrtUp p := by
+  match x with
+  | zero => simp [sqrtUp]
+  | ofOdd n s _ =>
+    simp only [sqrtUp]
+    generalize hn' : n.toNat = n'
+    generalize 2 * p - n'.log2 = e'
+    generalize he : (e' + if Odd (s + e') then 1 else 0) = e
+    split_ifs with n0
+    · rw [Real.sqrt_eq_zero_of_nonpos]
+      · simp
+      · simp only [toReal_def, toRat_ofOdd_eq_mul_two_pow, zpow_neg, Rat.cast_mul,
+          Rat.cast_intCast, Rat.cast_inv, Rat.cast_zpow, Rat.cast_ofNat]
+        exact mul_nonpos_of_nonpos_of_nonneg (by simpa) (by bound)
+    · simp only [not_le] at n0
+      have even : Even (s + e) := by
+        rw [← he]
+        split_ifs with o
+        all_goals simp only [Int.odd_iff, Int.even_iff] at o ⊢; omega
+      have le := Nat.le_sq_succ_sqrt_pred (n' <<< e)
+      simp only [← Nat.cast_le (α := ℝ), Nat.cast_pow, Nat.cast_add, Nat.cast_one] at le
+      simp only [toReal_def, toRat_ofOdd_eq_mul_two_pow, zpow_neg, Rat.cast_mul, Rat.cast_intCast,
+        Rat.cast_inv, Rat.cast_zpow, Rat.cast_ofNat, toRat_ofIntWithPrec_eq_mul_two_pow,
+        Int.cast_add, Int.cast_natCast, Int.cast_one, Rat.cast_add, Rat.cast_natCast, Rat.cast_one]
+      rw [← sq_le_sq₀ (by bound) (by bound), Real.sq_sqrt (by bound), mul_pow]
+      grw [← le]
+      apply le_of_eq
+      simp only [Nat.shiftLeft_eq_mul_pow, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
+        ← zpow_natCast, Int.shiftRight_eq_div_pow, pow_one, inv_zpow', Int.reduceNeg, zpow_neg,
+        ← zpow_mul, Int.ediv_two_mul_two_of_even even, ne_eq, OfNat.ofNat_ne_zero,
+        not_false_eq_true, zpow_add₀, mul_inv_rev, ← _root_.mul_assoc, mul_eq_mul_right_iff,
+        inv_eq_zero]
+      have nn : (n : ℝ) = n' := by norm_cast; rw [← hn', Int.toNat_of_nonneg n0.le]
+      rw [_root_.mul_assoc, mul_inv_cancel₀ (by positivity), _root_.mul_one, nn]
+      simp only [true_or]
+
+/-- Our square root rounds up, `ℕ` case -/
+@[bound] lemma Dyadic.le_sqrtUp_nat (n : ℕ) (p : ℕ) : √(n : ℝ) ≤ (n : Dyadic).sqrtUp p := by
+  have e : (n : ℝ) = (n : Dyadic) := by simp
+  rw [e]
+  bound
+
+/-- Our square root rounds up -/
+@[bound] lemma Dyadic.le_sq_sqrtUp (x : Dyadic) (p : ℕ) : x ≤ x.sqrtUp p ^ 2 := by
+  by_cases x0 : 0 ≤ x
+  · have h := Dyadic.le_sqrtUp x p
+    rwa [← sq_le_sq₀ (by bound) (by bound), Real.sq_sqrt (by bound), ← toReal_pow, toReal_le] at h
+  · trans 0
+    · exact (not_le.mp x0).le
+    · bound
+
+/-- Our square root rounds up, `ℕ` case -/
+@[bound] lemma Dyadic.le_sq_toReal_sqrtUp_nat (n : ℕ) (p : ℕ) :
+    (n : ℝ) ≤ (n : Dyadic).sqrtUp p ^ 2 := by
+  trans ((n : Dyadic) : ℝ)
+  · simp
+  · rw [← Dyadic.toReal_pow, Dyadic.toReal_le]
+    bound
+
+/-- Dyadic upper bound on `√2` -/
+def Dyadic.ceil_sqrt2 (p : ℕ) : Dyadic := (2 : Dyadic).sqrtUp p
+
+/-- Dyadic upper bound on `(√2)⁻¹` -/
+def Dyadic.ceil_sqrt2_inv (p : ℕ) : Dyadic := ((1 : Dyadic) >>> 1).sqrtUp p
+
+@[bound] lemma Dyadic.le_ceil_sqrt2 {p : ℕ} : √2 ≤ Dyadic.ceil_sqrt2 p :=
+  le_trans (by simp) (Dyadic.le_sqrtUp _ _)
+
+@[bound] lemma Dyadic.le_ceil_sqrt2_inv {p : ℕ} :
+    (√2)⁻¹ ≤ Dyadic.ceil_sqrt2_inv p :=
+  le_trans (by simp [Dyadic.toReal_shiftRightNat]) (Dyadic.le_sqrtUp _ _)
+
+@[bound] lemma Dyadic.ceil_sqrt2_nonneg {p : ℕ} : 0 ≤ Dyadic.ceil_sqrt2 p := by
+  rw [← Dyadic.toRat_le_toRat_iff, ← Rat.cast_le (K := ℝ)]
+  exact le_trans (by simp) Dyadic.le_ceil_sqrt2
+
+@[bound] lemma Dyadic.ceil_sqrt2_inv_nonneg {p : ℕ} : 0 ≤ Dyadic.ceil_sqrt2_inv p := by
+  rw [← Dyadic.toRat_le_toRat_iff, ← Rat.cast_le (K := ℝ)]
+  exact le_trans (by simp) Dyadic.le_ceil_sqrt2_inv
 
 @[bound] lemma Dyadic.le_roundUp_of_le {x : ℝ} {y : Dyadic} {p : ℤ} (xy : x ≤ y.toRat) :
     x ≤ (y.roundUp p).toRat := le_trans xy (by bound)

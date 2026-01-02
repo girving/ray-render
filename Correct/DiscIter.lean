@@ -41,10 +41,7 @@ lemma Bounds.iterate_correct' (b : Bounds s t r e n) {c : Disc (2 * s) r 0} {k i
   induction' i with i h generalizing k
   · simp only [add_zero] at eq
     simpa only [Iter.correct, iterate', Disc.approx_cast_iff, eq] using za
-  · have wa : approx ((z.sqr + c).lower s (by bound)) ((f' 2 c')^[k+1] z') := by
-      simp only [f', Function.iterate_succ_apply']
-      approx
-    simp only [iterate', Disc.snd_sqr_and_normSq, Disc.fst_sqr_and_normSq]
+  · simp only [iterate']
     split_ifs with lt
     · refine ⟨za, ?_⟩
       rw [← sq_lt_sq₀ (by bound) (by bound)]
@@ -54,7 +51,8 @@ lemma Bounds.iterate_correct' (b : Bounds s t r e n) {c : Disc (2 * s) r 0} {k i
         bound
       · approx
     · apply h
-      exact wa
+      simp only [Function.iterate_succ_apply', f']
+      approx
 
 /-- `Disc` iteration is conservative -/
 lemma Bounds.iterate_correct (b : Bounds s t r e n) {c : Disc (2 * s) r 0} (z : Disc s r e)

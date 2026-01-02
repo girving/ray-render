@@ -1,18 +1,14 @@
 import Render.Area
+import Render.Args
 
 /-!
 ## Area computations with optional traces
 -/
 
-def parseNat (name s : String) : IO ℕ :=
-  match s.toNat? with
-  | some n => pure n
-  | none => throw (IO.userError ("Invalid " ++ name ++ ": " ++ s ++ ", expected ℕ"))
-
 def main (args : List String) : IO Unit := do
-  let (trace, d, n) ← match args with
-    | ["-t", t, d, n] => pure (some t, d, n)
-    | [d, n] => pure (none, d, n)
+  let (args, trace) ← Args.optional 't' "trace" String args
+  let (d, n) ← match args with
+    | [d, n] => pure (d, n)
     | _ => throw (IO.userError "Usage: area [-t] <depth> <iterations>")
   let d ← parseNat "depth" d
   let n ← parseNat "iterations" n

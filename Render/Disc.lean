@@ -20,7 +20,7 @@ We perform fixpoint operations in two phases:
 open Metric (ball)
 
 /-!
-### Type definitions
+### Types and approximation semantics
 -/
 
 /-- An approximate complex number near `⟨re,im⟩ / 2 ^ s`, with magnitude `≤ r` and error `≤ e` -/
@@ -42,17 +42,23 @@ structure NormSq (s : ℕ) (r e : ℝ) where
 
 variable {s : ℕ} {r e r0 e0 r1 e1 q' : ℝ} {z' w' z0' z1' : ℂ}
 
-attribute [bound_forward] Disc.r0 Disc.e0
-
-/-!
-### Basic properties and operation definitions
--/
-
 /-- The center of our approximating box -/
 noncomputable def Disc.val (z : Disc s r e) : ℂ := ⟨z.re, z.im⟩ / 2 ^ s
 
 /-- The central squared norm estimate -/
 noncomputable def NormSq.val (q : NormSq s r e) : ℝ := q.a / 2 ^ s
+
+instance Disc.instApprox : Approx (Disc s r e) ℂ where
+  approx z z' := ‖z.val - z'‖ ≤ e
+
+instance NormSq.instApprox : Approx (NormSq s r e) ℝ where
+  approx q q' := ‖q.val - q'‖ ≤ e
+
+/-!
+### Basic properties and operation definitions
+-/
+
+attribute [bound_forward] Disc.r0 Disc.e0
 
 /-- `normSq_le'` in terms of scaled, unsquared norm -/
 lemma Disc.normSq_le'_iff_norm_le' {x y : ℤ} (r0 : 0 ≤ r := by bound) :
@@ -72,12 +78,6 @@ lemma Disc.norm_le'_iff_norm_le {x y : ℤ} :
 /-- Unscaled norm bound -/
 @[bound] lemma Disc.norm_le (z : Disc s r e) : ‖z.val‖ ≤ r :=
   norm_le'_iff_norm_le.mp z.norm_le'
-
-instance Disc.instApprox : Approx (Disc s r e) ℂ where
-  approx z z' := ‖z.val - z'‖ ≤ e
-
-instance NormSq.instApprox : Approx (NormSq s r e) ℝ where
-  approx q q' := ‖q.val - q'‖ ≤ e
 
 lemma Disc.approx_def {z : Disc s r e} : approx z z' ↔ ‖z.val - z'‖ ≤ e := by rfl
 lemma NormSq.approx_def {q : NormSq s r e} : approx q q' ↔ ‖q.val - q'‖ ≤ e := by rfl
@@ -157,6 +157,25 @@ def Disc.lower (z : Disc s r e) (t : ℕ) (ts : t ≤ s) :
         have st : s - d = t := by omega
         rw [mul_div_assoc, div_eq_mul_inv (_ ^ _) (_ ^ _), ← pow_sub₀ _ (by norm_num) (by omega)]
         bound }
+
+/-- Learn that we're small -/
+def Disc.small (z : Disc s r e) {t : ℝ} (le : ‖z.val‖ ≤ t) : Disc s t e where
+  re := z.re
+  im := z.im
+  r0 := le_trans (norm_nonneg _) le
+  e0 := z.e0
+  normSq_le' := by
+    have t0 : 0 ≤ t := le_trans (norm_nonneg _) le
+    rw [normSq_le'_iff_norm_le' t0, norm_le'_iff_norm_le]
+    exact le
+
+/-- Don't change `r` and `e` -/
+def Disc.cast (z : Disc s r0 e0) (rr : r0 = r1) (ee : e0 = e1) : Disc s r1 e1 where
+  re := z.re
+  im := z.im
+  r0 := rr ▸ z.r0
+  e0 := ee ▸ z.e0
+  normSq_le' := by simpa only [rr] using z.normSq_le'
 
 /-!
 ### Our arithmetic operations are conservative
@@ -246,3 +265,30 @@ lemma Disc.norm_sq_sub_sq (z w : ℂ) : ‖z ^ 2 - w ^ 2‖ ≤ ‖z - w‖ * (�
       div_eq_mul_inv (_ ^ _) (_ ^ _), ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
       ← pow_sub₀ _ _ ts]
     bound
+
+/-- `.small` doesn't change val -/
+@[simp] lemma Disc.val_small {z : Disc s r e} {t : ℝ} {le : ‖z.val‖ ≤ t} :
+    (z.small le).val = z.val := rfl
+
+/-- `.small` is conservative -/
+@[approx] lemma Disc.approx_small {z : Disc s r e} {t : ℝ} {le : ‖z.val‖ ≤ t} (a : approx z z') :
+    approx (z.small le) z' := by
+  simpa only [approx_def, val_small] using a
+
+/-- Wrte a `z.normSq.a` bound in terms of `z.val` -/
+lemma Disc.a_normSq_le_iff (z : Disc s r e) (th : ℕ) :
+    z.normSq.a ≤ th ↔ ‖z.val‖ ^ 2 ≤ th / 2 ^ (2 * s) := by
+  rw [← z.val_normSq, NormSq.val, div_le_div_iff_of_pos_right (by positivity), Nat.cast_le]
+
+/-- `cast` doesn't change `val` -/
+@[simp] lemma Disc.val_cast (z : Disc s r0 e0) (rr : r0 = r1) (ee : e0 = e1) :
+    (z.cast rr ee).val = z.val := rfl
+
+/-- `cast` is conservative -/
+@[approx] lemma Disc.approx_cast {z : Disc s r0 e0} {rr : r0 = r1} {ee : e0 = e1}
+    (a : approx z z') :
+    approx (z.cast rr ee) z' := by simpa only [approx_def, val_cast, ee] using a
+
+/-- `cast` is conservative -/
+@[simp] lemma Disc.approx_cast_iff {z : Disc s r0 e0} {rr : r0 = r1} {ee : e0 = e1} :
+    approx (z.cast rr ee) z' ↔ approx z z' := by simp only [approx_def, val_cast, ee]

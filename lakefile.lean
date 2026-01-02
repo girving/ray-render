@@ -96,6 +96,11 @@ lean_exe area {
   root := `bin.Area
 }
 
+@[default_target]
+lean_exe iterstats {
+  root := `bin.IterStats
+}
+
 target png.o pkg : System.FilePath := do
   let o := pkg.buildDir / "Render/png.o"
   let src ← inputTextFile <| pkg.dir / "Render/png.cc"

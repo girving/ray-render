@@ -7,6 +7,8 @@ import Ray.Misc.Bound
 ## Integer machinery for fixpoint arithmetic
 -/
 
+variable {𝕜 : Type} [Field 𝕜]
+
 @[simp] lemma Int.shiftLeft_one (n : ℤ) : n <<< 1 = 2 * n := by
   have e : (1 : ℤ) = (1 : ℕ) := rfl
   rw [e, Int.shiftLeft_eq_mul_pow]
@@ -57,3 +59,10 @@ def Int.shiftRightNear (n : ℤ) (k : ℕ) : ℤ :=
     Real.sqrt_le_sqrt_iff (by bound), e]
   simp only [sub_re, sub_im]
   exact le_trans (b := 4⁻¹ + 4⁻¹) (by bound) (by norm_num)
+
+lemma zpow_two_eq_pow (x : 𝕜) : x ^ (2 : ℤ) = x ^ 2 := by
+  norm_cast
+
+lemma zpow_two_mul (x : 𝕜) (n : ℤ) : x ^ (2 * n) = (x ^ n) ^ 2 := by
+  simp only [mul_comm (2 : ℤ), zpow_mul]
+  norm_cast

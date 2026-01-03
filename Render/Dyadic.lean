@@ -65,7 +65,9 @@ lemma Dyadic.toReal_def (x : Dyadic) : x.toReal = x.toRat := rfl
   simp only [toReal, toRat_shiftRightNat, Rat.cast_div, Rat.cast_pow, Rat.cast_ofNat]
 
 @[simp] lemma Dyadic.toReal_le (x y : Dyadic) : (x : ℝ) ≤ y ↔ x ≤ y := by simp [toReal_def]
+@[simp] lemma Dyadic.toReal_lt (x y : Dyadic) : (x : ℝ) < y ↔ x < y := by simp [toReal_def]
 @[bound] public alias ⟨_, Bound.dyadic_toReal_le⟩ := Dyadic.toReal_le
+@[bound] public alias ⟨_, Bound.dyadic_toReal_lt⟩ := Dyadic.toReal_lt
 
 instance Dyadic.instLinearOrder : LinearOrder Dyadic where
   le_refl x := Dyadic.le_refl x
@@ -206,6 +208,11 @@ def Dyadic.ceil_sqrt2_inv (p : ℕ) : Dyadic := ((1 : Dyadic) >>> 1).sqrtUp p
   simp
   bound
 
+@[bound] lemma Dyadic.shiftRightInt_nonneg {x : Dyadic} {k : ℤ} (x0 : 0 ≤ x) : 0 ≤ x >>> k := by
+  rw [← Dyadic.toRat_le_toRat_iff]
+  simp
+  bound
+
 /-- Unoptimised! -/
 def Dyadic.ceil (x : Dyadic) : ℤ := ⌈x.toRat⌉
 
@@ -225,6 +232,22 @@ lemma Dyadic.shiftLeftNat_eq_mul_pow {x : Dyadic} {k : ℕ} : x <<< k = x * 2 ^ 
       (by decide : toRat 2 = 2)]
     rw [zpow_sub₀ (by decide), zpow_natCast]
     ring
+
+lemma Dyadic.toRat_shiftLeftInt {x : Dyadic} {k : ℤ} : (x <<< k).toRat = x.toRat * 2 ^ k := by
+  cases x with
+  | zero => simp [Dyadic.instHShiftLeftInt, Dyadic.shiftLeft]; rfl
+  | ofOdd x n h =>
+    have t0 : (2 : ℚ) ≠ 0 := by norm_num
+    simp only [instHShiftLeftInt, Dyadic.shiftLeft, toRat_ofOdd_eq_mul_two_pow, neg_sub, zpow_neg,
+      zpow_sub₀ t0]
+    field_simp
+
+@[simp] lemma Dyadic.toReal_shiftLeftInt {x : Dyadic} {k : ℤ} : (x <<< k : ℝ) = x * 2 ^ k := by
+  simp only [toReal_def, toRat_shiftLeftInt, Rat.cast_mul, Rat.cast_zpow, Rat.cast_ofNat]
+
+@[simp] lemma Dyadic.toReal_shiftLeftNat {x : Dyadic} {k : ℕ} : (x <<< k : ℝ) = x * 2 ^ k := by
+  simp only [shiftLeftNat_eq_mul_pow, toReal_def, toRat_mul, toRat_pow, toRat_two, Rat.cast_mul,
+    Rat.cast_pow, Rat.cast_ofNat]
 
 /-!
 ### Decimal conversion
@@ -257,3 +280,46 @@ def Dyadic.toDecimal : Dyadic → Decimal
 
 instance : ToString Dyadic where
   toString x := reprStr x
+
+/-!
+### Base-2 log, rounding up or down
+-/
+
+/-- `ℕ`-valued log of a `Dyadic`, rounding down -/
+def Dyadic.log2 : Dyadic → ℤ
+  | .zero => 0
+  | .ofOdd n s _ => n.toNat.log2 - s
+
+/-- `ℕ`-valued log of a `Dyadic`, rounding up -/
+def Dyadic.log2Up : Dyadic → ℤ
+  | .zero => 0
+  | .ofOdd n s _ => ((n.toNat - 1).log2 + 1 : ℕ) - s
+
+lemma Dyadic.log2_le {x : Dyadic} (x0 : 0 < x) : (1 : Dyadic) <<< x.log2 ≤ x := by
+  match x with
+  | zero => simp at x0
+  | ofOdd n s _ =>
+    simp only [← toRat_lt_toRat_iff, toRat_zero, toRat_ofOdd_eq_mul_two_pow, zpow_neg, inv_pos,
+      two_zpow_pos, mul_pos_iff_of_pos_right, Int.cast_pos] at x0
+    simp only [log2, ← toRat_le_toRat_iff, toRat_shiftLeftInt, toRat_one, ne_eq,
+      OfNat.ofNat_ne_zero, not_false_eq_true, zpow_sub₀, zpow_natCast, _root_.one_mul,
+      toRat_ofOdd_eq_mul_two_pow, zpow_neg, ← div_eq_mul_inv, ge_iff_le]
+    refine div_le_div₀ (by bound) ?_ (by bound) (le_refl _)
+    nth_rw 2 [← Int.toNat_of_nonneg x0.le]
+    norm_cast
+    exact Nat.log2_self_le (by omega)
+
+lemma Dyadic.le_log2Up {x : Dyadic} (x0 : 0 ≤ x) : x ≤ (1 : Dyadic) <<< x.log2Up := by
+  match x with
+  | zero => simp [log2Up]; decide
+  | ofOdd n s _ =>
+    simp only [← toRat_le_toRat_iff, toRat_zero, toRat_ofOdd_eq_mul_two_pow, zpow_neg, inv_pos,
+      two_zpow_pos, mul_nonneg_iff_of_pos_right, Int.cast_nonneg_iff] at x0
+    simp only [log2Up, ← toRat_le_toRat_iff, toRat_shiftLeftInt, toRat_one, ne_eq,
+      OfNat.ofNat_ne_zero, not_false_eq_true, zpow_sub₀, zpow_natCast, _root_.one_mul,
+      toRat_ofOdd_eq_mul_two_pow, zpow_neg, ← div_eq_mul_inv, ge_iff_le]
+    refine div_le_div₀ (by bound) ?_ (by bound) (le_refl _)
+    nth_rw 1 [← Int.toNat_of_nonneg x0]
+    norm_cast
+    have h := @Nat.lt_log2_self (n.toNat - 1)
+    omega

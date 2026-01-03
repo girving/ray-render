@@ -1,5 +1,6 @@
 import Interval.Approx.Approx
 import Mathlib.Analysis.Complex.Basic
+import Render.Dyadic
 import Render.Int
 
 /-!
@@ -24,7 +25,7 @@ open Metric (ball)
 -/
 
 /-- An approximate complex number near `⟨re,im⟩ / 2 ^ s`, with magnitude `≤ r` and error `≤ e` -/
-structure Disc (s : ℕ) (r e : ℝ) where
+structure Disc (s : ℤ) (r e : ℝ) where
   re : ℤ
   im : ℤ
   r0 : 0 ≤ r
@@ -33,14 +34,14 @@ structure Disc (s : ℕ) (r e : ℝ) where
   deriving Repr
 
 /-- Squared norm approximation from a disc -/
-structure NormSq (s : ℕ) (r e : ℝ) where
+structure NormSq (s : ℤ) (r e : ℝ) where
   a : ℕ
   r0 : 0 ≤ r
   e0 : 0 ≤ e
   sq_le' : a ≤ r * 2 ^ s
   deriving Repr
 
-variable {s : ℕ} {r e r0 e0 r1 e1 q' : ℝ} {z' w' z0' z1' : ℂ}
+variable {s s0 s1 : ℤ} {r e r0 e0 r1 e1 q' : ℝ} {z' w' z0' z1' : ℂ}
 
 /-- The center of our approximating box -/
 noncomputable def Disc.val (z : Disc s r e) : ℂ := ⟨z.re, z.im⟩ / 2 ^ s
@@ -63,8 +64,8 @@ attribute [bound_forward] Disc.r0 Disc.e0
 /-- `normSq_le'` in terms of scaled, unsquared norm -/
 lemma Disc.normSq_le'_iff_norm_le' {x y : ℤ} (r0 : 0 ≤ r := by bound) :
     x ^ 2 + y ^ 2 ≤ r ^ 2 * 2 ^ (2 * s) ↔ ‖(⟨x, y⟩ : ℂ)‖ ≤ r * 2 ^ s := by
-  rw [mul_comm (2 : ℕ), pow_mul (2 : ℝ), ← mul_pow, ← Complex.normSq_add_mul_I, ← Complex.sq_norm,
-      sq_le_sq₀ (by bound) (by bound), Complex.mk_eq_add_mul_I]
+  rw [mul_comm (2 : ℤ), zpow_mul (2 : ℝ), zpow_two_eq_pow, ← mul_pow, ← Complex.normSq_add_mul_I,
+    ← Complex.sq_norm, sq_le_sq₀ (by bound) (by bound), Complex.mk_eq_add_mul_I]
 
 /-- Scaled norm bound in terms of unscaled norm bound -/
 lemma Disc.norm_le'_iff_norm_le {x y : ℤ} :
@@ -82,6 +83,21 @@ lemma Disc.norm_le'_iff_norm_le {x y : ℤ} :
 lemma Disc.approx_def {z : Disc s r e} : approx z z' ↔ ‖z.val - z'‖ ≤ e := by rfl
 lemma NormSq.approx_def {q : NormSq s r e} : approx q q' ↔ ‖q.val - q'‖ ≤ e := by rfl
 
+-- Zero
+def Disc.zero : Disc s 0 0 := ⟨0, 0, le_refl _, le_refl _, by simp⟩
+instance Disc.instZero : Zero (Disc s 0 0) := ⟨.zero⟩
+@[simp] lemma Disc.re_zero : (0 : Disc s 0 0).re = 0 := rfl
+@[simp] lemma Disc.im_zero : (0 : Disc s 0 0).im = 0 := rfl
+
+-- One
+def Disc.one (s : ℤ) (s0 : 0 ≤ s) : Disc s 1 0 := ⟨1 <<< s.toNat, 0, zero_le_one, by rfl, by
+  simp [Int.shiftLeft_eq, ← pow_mul, mul_comm]; nth_rw 2 [← Int.toNat_of_nonneg s0]; norm_cast⟩
+@[simp] lemma Disc.re_one (s0 : 0 ≤ s) : (one s s0).re = 1 <<< s := by
+  simp only [one, Int.natCast_shiftLeft, Nat.cast_one]
+  nth_rw 2 [← Int.toNat_of_nonneg s0]
+  rw [Int.shiftLeft_natCast_right]
+@[simp] lemma Disc.im_one (s0 : 0 ≤ s) : (one s s0).im = 0 := rfl
+
 /-- Lossless squaring, with tight result bounds -/
 def Disc.sqr (z : Disc s r e) : Disc (2 * s) (r ^ 2) (2 * r * e + e ^ 2) :=
   -- GPT-5.2 discussion: https://chatgpt.com/share/69534512-5f60-8009-a8e1-7bbb878df438
@@ -97,7 +113,7 @@ def Disc.sqr (z : Disc s r e) : Disc (2 * s) (r ^ 2) (2 * r * e + e ^ 2) :=
       refine le_trans (b := ((r2 + i2) ^ 2 : ℝ)) (le_of_eq ?_) ?_
       · simp [mul_pow, ← e]
         ring_nf
-      · rw [mul_comm 2, pow_mul, ← mul_pow]
+      · rw [mul_comm 2, zpow_mul, zpow_two_eq_pow, ← mul_pow]
         simp only [r2, i2, ← pow_two, Int.cast_pow]
         bound [z.normSq_le'] }
 
@@ -138,10 +154,30 @@ instance Disc.instHAdd : HAdd (Disc s r0 e0) (Disc s r1 e1) (Disc s (r0 + r1) (e
 
 lemma Disc.add_def {z0 : Disc s r0 e0} {z1 : Disc s r1 e1} : z0 + z1 = add z0 z1 := rfl
 
+/-- Lossless multiplication, with tight result bounds -/
+def Disc.mul (z0 : Disc s0 r0 e0) (z1 : Disc s1 r1 e1) : Disc (s0 + s1) (r0 * r1)
+    (r0 * e1 + r1 * e0 + e0 * e1) where
+  re := z0.re * z1.re - z0.im * z1.im
+  im := z0.re * z1.im + z0.im * z1.re
+  r0 := by bound
+  e0 := by bound
+  normSq_le' := by
+    have h := mul_le_mul z0.normSq_le' z1.normSq_le' (by bound) (by bound)
+    refine le_trans (le_of_eq (by norm_cast; ring)) (le_trans h (le_of_eq ?_))
+    simp [zpow_two_mul, zpow_add₀]
+    ring
+
+/-- `HMul` instance to access `mul` -/
+instance Disc.instHMul : HMul (Disc s0 r0 e0) (Disc s1 r1 e1)
+    (Disc (s0 + s1) (r0 * r1) (r0 * e1 + r1 * e0 + e0 * e1)) where
+  hMul z0 z1 := mul z0 z1
+
+lemma Disc.mul_def {z0 : Disc s0 r0 e0} {z1 : Disc s1 r1 e1} : z0 * z1 = mul z0 z1 := rfl
+
 /-- Lower precision to `t` bits, rounding to nearest -/
-def Disc.lower (z : Disc s r e) (t : ℕ) (ts : t ≤ s) :
+def Disc.lower (z : Disc s r e) (t : ℤ) (ts : t ≤ s) :
     Disc t (r + (√2)⁻¹ / 2 ^ t) (e + (√2)⁻¹ / 2 ^ t) :=
-  let d := s - t
+  let d := (s - t).toNat
   { re := z.re.shiftRightNear d
     im := z.im.shiftRightNear d
     r0 := by bound
@@ -155,7 +191,7 @@ def Disc.lower (z : Disc s r e) (t : ℕ) (ts : t ≤ s) :
         simp only [Complex.norm_div, norm_pow, Complex.norm_ofNat]
         grw [z.norm_le']
         have st : s - d = t := by omega
-        rw [mul_div_assoc, div_eq_mul_inv (_ ^ _) (_ ^ _), ← pow_sub₀ _ (by norm_num) (by omega)]
+        rw [mul_div_assoc, ← zpow_natCast, ← zpow_sub₀ (by norm_num)]
         bound }
 
 /-- Learn that we're small -/
@@ -177,9 +213,40 @@ def Disc.cast (z : Disc s r0 e0) (rr : r0 = r1) (ee : e0 = e1) : Disc s r1 e1 wh
   e0 := ee ▸ z.e0
   normSq_le' := by simpa only [rr] using z.normSq_le'
 
+/-- Shift left -/
+def Disc.shiftLeft (z : Disc s r e) (n : ℤ) :
+    Disc (s - n) (r * 2 ^ n) (e * 2 ^ n) where
+  re := z.re
+  im := z.im
+  r0 := by bound
+  e0 := by bound
+  normSq_le' := by
+    refine le_trans z.normSq_le' (le_of_eq ?_)
+    rw [mul_pow, zpow_two_mul, mul_sub, zpow_sub₀ (by norm_num)]
+    simp only [zpow_two_mul]
+    field_simp
+
+/-- Multiply by two -/
+def Disc.twice (z : Disc s r e) : Disc (s - 1) (2 * r) (2 * e) :=
+  (z.shiftLeft 1).cast (by ring) (by ring)
+
 /-!
 ### Our arithmetic operations are conservative
 -/
+
+@[simp] lemma Disc.val_zero : (0 : Disc s 0 0).val = 0 := by simp [val, Complex.ext_iff]
+
+@[approx, simp] lemma Disc.approx_zero : approx (0 : Disc s 0 0) (0 : ℂ) := by
+  simp only [approx_def, val_zero, sub_self, norm_zero, le_refl]
+
+@[simp] lemma Disc.val_one {s0 : 0 ≤ s} : (one s s0).val = 1 := by
+  have e : ((1 <<< s : ℤ) : ℝ) = 2 ^ s := by
+    rw [← Int.toNat_of_nonneg s0, zpow_natCast]
+    simp only [Int.shiftLeft_natCast_right, Int.shiftLeft_eq, one_mul, Int.cast_pow, Int.cast_ofNat]
+  simp [val, Complex.mk_eq_add_mul_I, e, zpow_ne_zero]
+
+@[approx, simp] lemma Disc.approx_one {s0 : 0 ≤ s} : approx (one s s0) (1 : ℂ) := by
+  simp only [approx_def, val_one, sub_self, norm_zero, le_refl]
 
 /-- Addition has exact center -/
 @[simp] lemma Disc.val_add {z0 : Disc s r0 e0} {z1 : Disc s r1 e1} :
@@ -194,9 +261,30 @@ def Disc.cast (z : Disc s r0 e0) (rr : r0 = r1) (ee : e0 = e1) : Disc s r1 e1 wh
   refine le_trans (le_trans (le_of_eq ?_) (norm_add_le _ _)) (add_le_add a0 a1)
   ring_nf
 
+/-- Multiply has exact center -/
+@[simp] lemma Disc.val_mul {z0 : Disc s0 r0 e0} {z1 : Disc s1 r1 e1} :
+    (z0 * z1).val = z0.val * z1.val := by
+  have t0 : (2 : ℂ) ≠ 0 := by norm_num
+  simp [val, mul_def, Complex.mk_eq_add_mul_I, zpow_add₀ t0, mul]
+  ring_nf
+  simp only [Complex.I_sq]
+  ring_nf
+
+/--- Multiply is conservative -/
+@[approx] lemma Disc.approx_mul {z0 : Disc s0 r0 e0} {z1 : Disc s1 r1 e1} {z0' : ℂ} {z1' : ℂ}
+    (a0 : approx z0 z0') (a1 : approx z1 z1') : approx (z0 * z1) (z0' * z1') := by
+  simp only [approx_def, val_mul] at a0 a1 ⊢
+  generalize hd0 : z0.val - z0' = d0 at a0
+  generalize hd1 : z1.val - z1' = d1 at a1
+  calc ‖z0.val * z1.val - z0' * z1'‖
+    _ = ‖z0.val * d1 + z1.val * d0 - d0 * d1‖ := by simp only [← hd0, ← hd1]; ring_nf
+    _ ≤ ‖z0.val * d1 + z1.val * d0‖ + ‖d0 * d1‖ := by bound
+    _ ≤ ‖z0.val * d1‖ + ‖z1.val * d0‖ + ‖d0 * d1‖ := by bound
+    _ ≤ _ := by simp only [norm_mul]; bound
+
 /--- Squaring has exact center -/
 @[simp] lemma Disc.val_sqr (z : Disc s r e) : z.sqr.val = z.val ^ 2 := by
-  simp [val, Complex.mk_eq_add_mul_I, sqr, div_pow, ← pow_mul]
+  simp [val, Complex.mk_eq_add_mul_I, sqr, div_pow, ← zpow_two_mul]
   ring_nf
   simp only [Complex.I_sq]
   ring
@@ -219,9 +307,9 @@ lemma Disc.norm_sq_sub_sq (z w : ℂ) : ‖z ^ 2 - w ^ 2‖ ≤ ‖z - w‖ * (�
 
 /-- Squared norm has exact center -/
 @[simp] lemma Disc.val_normSq (z : Disc s r e) : z.normSq.val = ‖z.val‖ ^ 2 := by
-  simp only [NormSq.val, normSq, ← pow_two, val, Complex.norm_div, norm_pow, Complex.norm_ofNat,
-    div_pow, Complex.sq_norm, Complex.normSq_mk, ← pow_mul, mul_comm s, ne_eq, pow_eq_zero_iff',
-    OfNat.ofNat_ne_zero, mul_eq_zero, false_or, false_and, not_false_eq_true, div_left_inj']
+  simp only [NormSq.val, normSq, ← pow_two, val, Complex.norm_div, Complex.norm_ofNat, div_pow,
+    Complex.sq_norm, Complex.normSq_mk, zpow_two_mul, norm_zpow]
+  rw [div_left_inj' (by positivity)]
   norm_cast
   rw [← Int.eq_natCast_toNat.mpr (by bound)]
 
@@ -250,21 +338,23 @@ lemma Disc.norm_sq_sub_sq (z w : ℂ) : ‖z ^ 2 - w ^ 2‖ ≤ ‖z - w‖ * (�
   approx
 
 /-- Precision loss is conservative -/
-@[approx] lemma Disc.approx_lower {z : Disc s r e} (a : approx z z') {t : ℕ} (ts : t ≤ s) :
+@[approx] lemma Disc.approx_lower {z : Disc s r e} (a : approx z z') {t : ℤ} (ts : t ≤ s) :
     approx (z.lower t ts) z' := by
-  have de : ∀ z : ℂ, z / 2 ^ t - z' = (z - z' * 2 ^ t) / 2 ^ t := by simp [sub_div]
-  simp only [approx_def, val, lower, de, Complex.norm_div, norm_pow, Complex.norm_ofNat,
-    Nat.ofNat_pos, pow_pos, div_le_iff₀, add_mul, isUnit_iff_ne_zero, ne_eq, pow_eq_zero_iff',
-    OfNat.ofNat_ne_zero, false_and, not_false_eq_true, IsUnit.div_mul_cancel] at a ⊢
+  have de : ∀ z : ℂ, z / 2 ^ t - z' = (z - z' * 2 ^ t) / 2 ^ t := by
+    intro z
+    rw [sub_div, mul_div_assoc, div_self (by simp [zpow_ne_zero]), mul_one]
+  simp only [approx_def, val, lower, de, Complex.norm_div, norm_zpow, Complex.norm_ofNat]
+  rw [div_le_iff₀ (by bound), add_mul, div_mul_cancel₀ _ (by positivity)]
   trans ‖(z.val - z') * 2 ^ t +
-    ((⟨z.re.shiftRightNear (s - t), z.im.shiftRightNear (s - t)⟩ : ℂ) - z.val * 2 ^ t)‖
+    ((⟨z.re.shiftRightNear (s - t).toNat, z.im.shiftRightNear (s - t).toNat⟩ : ℂ) - z.val * 2 ^ t)‖
   · simp [Complex.mk_eq_add_mul_I]
     exact le_of_eq (by ring_nf)
-  · refine le_trans (norm_add_le _ _) ?_
-    simp only [val, Complex.norm_mul, norm_pow, Complex.norm_ofNat, div_mul,
-      div_eq_mul_inv (_ ^ _) (_ ^ _), ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
-      ← pow_sub₀ _ _ ts]
-    bound
+  · refine le_trans (norm_add_le _ _) (add_le_add ?_ ?_)
+    · simp
+      bound [z.norm_le]
+    · rw [val, div_mul, ← zpow_sub₀ (by norm_num), ← Int.toNat_of_nonneg (a := s - t) (by omega),
+        zpow_natCast]
+      bound
 
 /-- `.small` doesn't change val -/
 @[simp] lemma Disc.val_small {z : Disc s r e} {t : ℝ} {le : ‖z.val‖ ≤ t} :
@@ -284,7 +374,7 @@ lemma Disc.a_normSq_le_iff_normSq_le (z : Disc s r e) (th : ℕ) :
 lemma Disc.a_normSq_le_iff_norm_le (z : Disc s r e) (th : ℕ) :
     z.normSq.a ≤ th ↔ ‖z.val‖ ≤ √th / 2 ^ s := by
   rw [z.a_normSq_le_iff_normSq_le, ← sq_le_sq₀ (norm_nonneg _) (by bound), div_pow,
-    Real.sq_sqrt (by bound), ← pow_mul, mul_comm _ s]
+    Real.sq_sqrt (by bound), ← zpow_two_mul, mul_comm _ s]
 
 /-- `cast` doesn't change `val` -/
 @[simp] lemma Disc.val_cast (z : Disc s r0 e0) (rr : r0 = r1) (ee : e0 = e1) :
@@ -298,3 +388,79 @@ lemma Disc.a_normSq_le_iff_norm_le (z : Disc s r e) (th : ℕ) :
 /-- `cast` is conservative -/
 @[simp] lemma Disc.approx_cast_iff {z : Disc s r0 e0} {rr : r0 = r1} {ee : e0 = e1} :
     approx (z.cast rr ee) z' ↔ approx z z' := by simp only [approx_def, val_cast, ee]
+
+/-- `shiftLeft` has exact center -/
+@[simp] lemma Disc.val_shiftLeft {z : Disc s r e} {n : ℤ} :
+    (z.shiftLeft n).val = z.val * 2 ^ n := by
+  have e : ∀ n : ℤ, (2 : ℂ) ^ n = (2 ^ n : ℝ) := by simp
+  have t0 : (2 : ℝ) ≠ 0 := by norm_num
+  simp only [val, shiftLeft, Complex.ext_iff, Complex.div_re, Complex.mul_re, Complex.mul_im, e,
+    Complex.ofReal_re, Complex.ofReal_im, mul_zero, zero_div, add_zero, zero_add, Complex.div_im,
+    sub_zero, ← Complex.sq_norm, Complex.norm_real, Real.norm_eq_abs, sq_abs, zpow_sub₀ t0]
+  field_simp
+  simp only [and_self]
+
+/-- `shiftLeft` is conservative -/
+@[approx] lemma Disc.approx_shiftLeft {z : Disc s r e} {n : ℤ} (a : approx z z') :
+    approx (z.shiftLeft n) (z' * 2 ^ n) := by
+  simp only [approx_def, val_shiftLeft, ← sub_mul, norm_mul, norm_zpow, Complex.norm_ofNat] at a ⊢
+  bound
+
+/-- `twice` has exact center -/
+@[simp] lemma Disc.val_twice {z : Disc s r e} : z.twice.val = 2 * z.val := by
+  simp only [twice, val_cast, val_shiftLeft, zpow_one, mul_comm]
+
+/-- `shiftLeft` is conservative -/
+@[approx] lemma Disc.approx_twice {z : Disc s r e} (a : approx z z') :
+    approx z.twice (2 * z') := by
+  simpa only [twice, mul_comm, approx_cast_iff, zpow_one] using approx_shiftLeft (n := 1) a
+
+/-!
+### Machinery to fit in particular numbers of signed-integer bits
+-/
+
+/-- Whether precision `s`, radius `r` fits in `b``signed bits -/
+def Disc.fits (s : ℤ) (r : Dyadic) (b : ℕ) : Bool :=
+  r <<< s ≤ (1 : Dyadic) <<< (b - 1) - 1
+
+lemma Disc.fits_mono {r : Dyadic} {b : ℕ} (r0 : 0 ≤ r) {s0 s1 : ℤ} (le : s0 ≤ s1)
+    (f : fits s1 r b) : fits s0 r b := by
+  simp only [fits, decide_eq_true_eq] at f ⊢
+  refine le_trans ?_ f
+  simp only [← Dyadic.toReal_le, Dyadic.toReal_shiftLeftInt]
+  bound
+
+/-- A particular small `s` fits. This might not be the best one. -/
+lemma Disc.exist_fits' {r : Dyadic} {b : ℕ} (r0 : 0 ≤ r) (b2 : 2 ≤ b) :
+    fits (b - 2 - r.log2Up) r b := by
+  have h := Dyadic.le_log2Up r0
+  simp only [← Dyadic.toReal_le, Dyadic.toReal_shiftLeftInt, Dyadic.toReal_one, one_mul, fits,
+    Dyadic.toReal_sub, Dyadic.toReal_shiftLeftNat, decide_eq_true_eq] at h ⊢
+  trans 2 ^ (b - 2 : ℤ)
+  · rw [zpow_sub₀ (by norm_num)]
+    field_simp
+    exact h
+  · have e : (b : ℤ) - 2 = (b - 1 : ℕ) - 1 := by omega
+    rw [e, zpow_sub₀ (by norm_num), zpow_one, div_le_iff₀ (by norm_num), zpow_natCast, sub_mul,
+      le_sub_iff_add_le, one_mul, mul_two]
+    bound
+
+/-- Any sufficiently small `s` fits -/
+lemma Disc.exist_fits (s : ℤ) {r : Dyadic} {b : ℕ} (r0 : 0 ≤ r) (b2 : 2 ≤ b) :
+    ∃ n : ℕ, fits (s - n) r b :=
+  ⟨(s - (b - 2 - r.log2Up)).toNat, fits_mono r0 (by omega) (exist_fits' r0 b2)⟩
+
+/-- The maximum precision `s` that can represent a given radius `r`, using `b` signed bits -/
+def Disc.s_of_r (r : Dyadic) (b : ℕ) (r0 : 0 ≤ r) (b2 : 2 ≤ b) : ℤ :=
+  let s := b - r.log2Up  -- Guess too high, and let `Nat.find` decrease a bit
+  s - Nat.find (exist_fits s r0 b2)
+
+/-- `s_of_r` fits in `b` signed bits -/
+lemma Disc.fits_s_of_r (r : Dyadic) (b : ℕ) (r0 : 0 ≤ r) (b2 : 2 ≤ b) :
+    fits (s_of_r r b r0 b2) r b :=
+  Nat.find_spec (exist_fits _ r0 b2)
+
+-- Unit test that `s_of_r` is optimal
+private lemma s_of_r_0 : Disc.s_of_r (2 ^ 63 - 1) 64 (by norm_num) (by norm_num) = 0 := by decide
+private lemma s_of_r_1 : Disc.s_of_r (2 ^ 63) 64 (by norm_num) (by norm_num) = -1 := by decide
+private lemma s_of_r_2 : Disc.s_of_r (2 ^ 62 - 1) 64 (by norm_num) (by norm_num) = 1 := by decide

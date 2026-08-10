@@ -24,72 +24,86 @@ open Metric (ball)
 ### Types and approximation semantics
 -/
 
+/-- Bounds on a disc -/
+structure Bound where
+  /-- Bound precision, when we need to make dyadic approximations -/
+  p : ℕ
+  /-- Precision of the `Disc` -/
+  s : ℤ
+  /-- Radius bound -/
+  r : Dyadic
+  /-- Error bound -/
+  e : Dyadic
+  /-- Radius is nonnegative -/
+  r0 : 0 ≤ r
+  /-- Error is nonnegative -/
+  e0 : 0 ≤ e
+  deriving Repr
+
 /-- An approximate complex number near `⟨re,im⟩ / 2 ^ s`, with magnitude `≤ r` and error `≤ e` -/
-structure Disc (s : ℤ) (r e : ℝ) where
+structure Disc (b : Bound) where
   re : ℤ
   im : ℤ
-  r0 : 0 ≤ r
-  e0 : 0 ≤ e
-  normSq_le' : re ^ 2 + im ^ 2 ≤ r ^ 2 * 2 ^ (2 * s)
+  normSq_le' : re ^ 2 + im ^ 2 ≤ (b.r : ℝ) ^ 2 * 2 ^ (2 * b.s)
   deriving Repr
 
 /-- Squared norm approximation from a disc -/
-structure NormSq (s : ℤ) (r e : ℝ) where
+structure NormSq (b : Bound) where
   a : ℕ
-  r0 : 0 ≤ r
-  e0 : 0 ≤ e
-  sq_le' : a ≤ r * 2 ^ s
+  sq_le' : a ≤ (b.r : ℝ) * 2 ^ b.s
   deriving Repr
 
-variable {s s0 s1 : ℤ} {r e r0 e0 r1 e1 q' : ℝ} {z' w' z0' z1' : ℂ}
+variable {b b0 b1 : Bound} {q' : ℝ} {z' w' z0' z1' : ℂ}
 
 /-- The center of our approximating box -/
-noncomputable def Disc.val (z : Disc s r e) : ℂ := ⟨z.re, z.im⟩ / 2 ^ s
+noncomputable def Disc.val (z : Disc b) : ℂ := ⟨z.re, z.im⟩ / 2 ^ b.s
 
 /-- The central squared norm estimate -/
-noncomputable def NormSq.val (q : NormSq s r e) : ℝ := q.a / 2 ^ s
+noncomputable def NormSq.val (q : NormSq b) : ℝ := q.a / 2 ^ b.s
 
-instance Disc.instApprox : Approx (Disc s r e) ℂ where
-  approx z z' := ‖z.val - z'‖ ≤ e
+instance Disc.instApprox : Approx (Disc b) ℂ where
+  approx z z' := ‖z.val - z'‖ ≤ b.e
 
-instance NormSq.instApprox : Approx (NormSq s r e) ℝ where
-  approx q q' := ‖q.val - q'‖ ≤ e
+instance NormSq.instApprox : Approx (NormSq b) ℝ where
+  approx q q' := ‖q.val - q'‖ ≤ b.e
 
 /-!
 ### Basic properties and operation definitions
 -/
 
-attribute [bound_forward] Disc.r0 Disc.e0
+attribute [bound] Bound.r0 Bound.e0
 
 /-- `normSq_le'` in terms of scaled, unsquared norm -/
-lemma Disc.normSq_le'_iff_norm_le' {x y : ℤ} (r0 : 0 ≤ r := by bound) :
-    x ^ 2 + y ^ 2 ≤ r ^ 2 * 2 ^ (2 * s) ↔ ‖(⟨x, y⟩ : ℂ)‖ ≤ r * 2 ^ s := by
+lemma Disc.normSq_le'_iff_norm_le' {x y : ℤ} {s : ℤ} {r : Dyadic} (r0 : 0 ≤ r := by bound) :
+    x ^ 2 + y ^ 2 ≤ (r : ℝ) ^ 2 * 2 ^ (2 * s) ↔ ‖(⟨x, y⟩ : ℂ)‖ ≤ r * 2 ^ s := by
   rw [mul_comm (2 : ℤ), zpow_mul (2 : ℝ), zpow_two_eq_pow, ← mul_pow, ← Complex.normSq_add_mul_I,
     ← Complex.sq_norm, sq_le_sq₀ (by bound) (by bound), Complex.mk_eq_add_mul_I]
 
 /-- Scaled norm bound in terms of unscaled norm bound -/
-lemma Disc.norm_le'_iff_norm_le {x y : ℤ} :
+lemma Disc.norm_le'_iff_norm_le {x y : ℤ} {r : ℝ} {s : ℤ} :
     ‖(⟨x, y⟩ : ℂ)‖ ≤ r * 2 ^ s ↔ ‖(⟨x, y⟩ : ℂ) / 2 ^ s‖ ≤ r := by
   simp [div_le_iff₀]
 
 /-- Scaled norm bound -/
-@[bound] lemma Disc.norm_le' (z : Disc s r e  ): ‖(⟨z.re, z.im⟩ : ℂ)‖ ≤ r * 2 ^ s :=
-  (normSq_le'_iff_norm_le' z.r0).mp z.normSq_le'
+@[bound] lemma Disc.norm_le' (z : Disc b) : ‖(⟨z.re, z.im⟩ : ℂ)‖ ≤ b.r * 2 ^ b.s :=
+  (normSq_le'_iff_norm_le' b.r0).mp z.normSq_le'
 
 /-- Unscaled norm bound -/
-@[bound] lemma Disc.norm_le (z : Disc s r e) : ‖z.val‖ ≤ r :=
+@[bound] lemma Disc.norm_le (z : Disc b) : ‖z.val‖ ≤ b.r :=
   norm_le'_iff_norm_le.mp z.norm_le'
 
-lemma Disc.approx_def {z : Disc s r e} : approx z z' ↔ ‖z.val - z'‖ ≤ e := by rfl
-lemma NormSq.approx_def {q : NormSq s r e} : approx q q' ↔ ‖q.val - q'‖ ≤ e := by rfl
+lemma Disc.approx_def {z : Disc b} : approx z z' ↔ ‖z.val - z'‖ ≤ b.e := by rfl
+lemma NormSq.approx_def {q : NormSq b} : approx q q' ↔ ‖q.val - q'‖ ≤ b.e := by rfl
 
 -- Zero
-def Disc.zero : Disc s 0 0 := ⟨0, 0, le_refl _, le_refl _, by simp⟩
-instance Disc.instZero : Zero (Disc s 0 0) := ⟨.zero⟩
-@[simp] lemma Disc.re_zero : (0 : Disc s 0 0).re = 0 := rfl
-@[simp] lemma Disc.im_zero : (0 : Disc s 0 0).im = 0 := rfl
+def Disc.zero : Disc b := ⟨0, 0, by simp; bound⟩
+instance Disc.instZero : Zero (Disc b) := ⟨.zero⟩
+@[simp] lemma Disc.re_zero : (0 : Disc b).re = 0 := rfl
+@[simp] lemma Disc.im_zero : (0 : Disc b).im = 0 := rfl
 
 -- One
+-- DO NOT SUBMIT: Change to add_one
+/-
 def Disc.one (s : ℤ) (s0 : 0 ≤ s) : Disc s 1 0 := ⟨1 <<< s.toNat, 0, zero_le_one, by rfl, by
   simp [Int.shiftLeft_eq, ← pow_mul, mul_comm]; nth_rw 2 [← Int.toNat_of_nonneg s0]; norm_cast⟩
 @[simp] lemma Disc.re_one (s0 : 0 ≤ s) : (one s s0).re = 1 <<< s := by
@@ -97,56 +111,75 @@ def Disc.one (s : ℤ) (s0 : 0 ≤ s) : Disc s 1 0 := ⟨1 <<< s.toNat, 0, zero_
   nth_rw 2 [← Int.toNat_of_nonneg s0]
   rw [Int.shiftLeft_natCast_right]
 @[simp] lemma Disc.im_one (s0 : 0 ≤ s) : (one s s0).im = 0 := rfl
+-/
 
-/-- Lossless squaring, with tight result bounds -/
-def Disc.sqr (z : Disc s r e) : Disc (2 * s) (r ^ 2) (2 * r * e + e ^ 2) :=
-  -- GPT-5.2 discussion: https://chatgpt.com/share/69534512-5f60-8009-a8e1-7bbb878df438
+def Bound.sqr (b : Bound) : Bound where
+  p := b.p
+  s := 2 * b.s
+  r := b.r ^ 2
+  e := (2 * b.r + b.e) * b.e
+  r0 := by bound
+  e0 := by refine mul_nonneg (add_nonneg (by bound) b.e0) b.e0
+
+def Disc.sqr (z : Disc b) : Disc b.sqr :=
   let r2 := z.re * z.re
   let i2 := z.im * z.im
   let c := z.re * z.im
   { re := r2 - i2
     im := c <<< 1
-    r0 := by bound
-    e0 := by bound
     normSq_le' := by
       have e : (r2 * i2 : ℝ) = c ^ 2 := by simp [r2, i2, c]; ring
       refine le_trans (b := ((r2 + i2) ^ 2 : ℝ)) (le_of_eq ?_) ?_
       · simp [mul_pow, ← e]
         ring_nf
-      · rw [mul_comm 2, zpow_mul, zpow_two_eq_pow, ← mul_pow]
+      · simp only [Bound.sqr, Dyadic.toReal_pow]
+        rw [mul_comm 2, zpow_mul, zpow_two_eq_pow, ← mul_pow]
         simp only [r2, i2, ← pow_two, Int.cast_pow]
         bound [z.normSq_le'] }
 
-/-- Lossless squaring, with tight result bounds -/
-def Disc.normSq (z : Disc s r e) : NormSq (2 * s) (r ^ 2) (2 * r * e + e ^ 2) where
+def Disc.normSq (z : Disc b) : NormSq b.sqr where
   a := (z.re * z.re + z.im * z.im).toNat
-  r0 := by bound
-  e0 := by bound
   sq_le' := by
-    refine le_trans ?_ z.normSq_le'
-    norm_cast
-    rw [← pow_two, ← pow_two, ← Int.eq_natCast_toNat.mpr (by bound)]
+    refine le_trans ?_ (le_trans z.normSq_le' (le_of_eq ?_))
+    · norm_cast
+      rw [← pow_two, ← pow_two, ← Int.eq_natCast_toNat.mpr (by bound)]
+    · simp [Bound.sqr]
 
-/-- CSE'ed `sqr` and `normSq`, together -/
-def Disc.sqr_and_normSq (z : Disc s r e) :
-    Disc (2 * s) (r ^ 2) (2 * r * e + e ^ 2) × NormSq (2 * s) (r ^ 2) (2 * r * e + e ^ 2) :=
-  let r2 := z.re * z.re
-  let i2 := z.im * z.im
-  let c := z.re * z.im
-  (⟨r2 - i2, c <<< 1, z.sqr.r0, z.sqr.e0, z.sqr.normSq_le'⟩,
-   ⟨(r2 + i2).toNat, z.normSq.r0, z.normSq.e0, z.normSq.sq_le'⟩)
+def Bound.add (b0 b1 : Bound) : Bound where
+  p := max b0.p b1.p
+  s := max b0.s b1.s
+  r := b0.r + b1.r
+  e := b0.e + b1.e
+  r0 := add_nonneg b0.r0 b1.r0
+  e0 := add_nonneg b0.e0 b1.e0
 
-/-- Lossless addition, with tight result bounds -/
-def Disc.add (z0 : Disc s r0 e0) (z1 : Disc s r1 e1) : Disc s (r0 + r1) (e0 + e1) where
+instance : Add Bound := ⟨Bound.add⟩
+lemma Bound.add_def : b0 + b1 = add b0 b1 := rfl
+
+def Disc.add (z0 : Disc b0) (z1 : Disc b1) : Disc (b0 + b1) :=
+  let d := if b0.s ≤ b1.s then ((b1.s - b0.s).toNat, 0) else (0, (b0.s - b1.s).toNat)
+  { re := z0.re <<< d.1 + z1.re <<< d.2
+    im := z0.im <<< d.1 + z1.im <<< d.2
+    normSq_le' := by
+      rw [normSq_le'_iff_norm_le']
+      simp only [Int.shiftLeft_eq, Int.cast_add, Int.cast_mul, Int.cast_pow, Int.cast_ofNat,
+        Bound.add_def, Bound.add, Dyadic.toReal_add, add_mul]
+      by_cases le : b0.s ≤ b1.s
+      · simp? [d, le]
+        have le0 := mul_le_mul_of_nonneg_right z0.norm_le' (a := 2 ^ (b1.s - b0.s).toNat) (by bound)
+        refine le_trans (le_trans (le_of_eq ?_) (norm_add_le _ _)) (add_le_add le0 z1.norm_le')
+      have e0 : max b0.s b1.s = b0.s + d.1 := by split_ifs at d <;> omega
+      simp? [Int.shiftLeft_eq]
+    }
+/-
   re := z0.re + z1.re
   im := z0.im + z1.im
-  r0 := by bound
-  e0 := by bound
   normSq_le' := by
     rw [normSq_le'_iff_norm_le', add_mul]
     refine le_trans (le_trans (le_of_eq ?_) (norm_add_le _ _)) (add_le_add z0.norm_le' z1.norm_le')
     simp [Complex.mk_eq_add_mul_I]
     ring_nf
+    -/
 
 /-- `HAdd` instance to access `add` -/
 instance Disc.instHAdd : HAdd (Disc s r0 e0) (Disc s r1 e1) (Disc s (r0 + r1) (e0 + e1)) where

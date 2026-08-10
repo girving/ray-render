@@ -245,6 +245,10 @@ lemma Dyadic.toRat_shiftLeftInt {x : Dyadic} {k : ℤ} : (x <<< k).toRat = x.toR
 @[simp] lemma Dyadic.toReal_shiftLeftInt {x : Dyadic} {k : ℤ} : (x <<< k : ℝ) = x * 2 ^ k := by
   simp only [toReal_def, toRat_shiftLeftInt, Rat.cast_mul, Rat.cast_zpow, Rat.cast_ofNat]
 
+@[bound] lemma Dyadic.shiftLeftInt_nonneg {x : Dyadic} {k : ℤ} (x0 : 0 ≤ x) : 0 ≤ x <<< k := by
+  simp [← toReal_le]
+  bound
+
 @[simp] lemma Dyadic.toReal_shiftLeftNat {x : Dyadic} {k : ℕ} : (x <<< k : ℝ) = x * 2 ^ k := by
   simp only [shiftLeftNat_eq_mul_pow, toReal_def, toRat_mul, toRat_pow, toRat_two, Rat.cast_mul,
     Rat.cast_pow, Rat.cast_ofNat]

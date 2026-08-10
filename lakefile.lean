@@ -24,7 +24,10 @@ lean_lib RenderTest where
   globs := #[.submodules `test]
 
 def run (cmd : String) (args : Array String) (cwd : Option System.FilePath := none) : IO Unit := do
-  let _ ← IO.Process.output { cmd := cmd, args := args, cwd := cwd }
+  let out ← IO.Process.output { cmd := cmd, args := args, cwd := cwd }
+  if out.exitCode != 0 then
+    throw <| IO.userError s!"'{cmd} {" ".intercalate args.toList}' failed with exit code \
+      {out.exitCode}:\n{out.stdout}\n{out.stderr}"
 
 -- Helper function to build external libraries with common download/build pattern
 def buildDep (pkg : Package) (name : String) (url : String) (libPath : System.FilePath)
@@ -37,12 +40,14 @@ def buildDep (pkg : Package) (name : String) (url : String) (libPath : System.Fi
   -- Download and extract
   if !(← tarFile.pathExists) then
     IO.FS.createDirAll depPath
-    run "curl" #["-L", "-o", tarFile.toString, url]
+    run "curl" #["-fL", "-o", tarFile.toString, url]
     run "tar" #["-xzf", tarFile.toString, "-C", depPath.toString]
   -- Build library
   run "./configure" (configureArgs ++ #["--prefix=" ++ srcPath.toString]) srcPath
   run "make" #["-j"] srcPath
   run "make" #["install"] srcPath
+  if !(← libPath.pathExists) then
+    throw <| IO.userError s!"building {name} did not produce {libPath}"
   return (pure libPath : Job _)
 
 -- Download and build zlib
@@ -51,7 +56,7 @@ target zlib pkg : System.FilePath := do
   let depPath := pkg.buildDir / "deps"
   let zlibPath := depPath / zlibName
   let zlibLib := zlibPath / "libz.a"
-  buildDep pkg zlibName "https://zlib.net/zlib-1.3.1.tar.gz" zlibLib #["--static"]
+  buildDep pkg zlibName "https://zlib.net/fossils/zlib-1.3.1.tar.gz" zlibLib #["--static"]
 
 -- Download and build libpng
 def libpngName := "libpng-1.6.50"
